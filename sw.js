@@ -1,7 +1,7 @@
 /* شهر بشهر — service worker
    بيخزّن التطبيق كله على الموبايل عشان يشتغل أوفلاين من أول مرة. */
 
-var CACHE = 'shahr-b-shahr-v1';
+var CACHE = 'shahr-b-shahr-v2';
 
 var ASSETS = [
   './',
