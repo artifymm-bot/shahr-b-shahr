@@ -106,7 +106,8 @@
     spark: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/>',
     note: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/>',
     shield: '<path d="M12 3.5l7 2.5v6c0 4-3 7-7 8.5-4-1.5-7-4.5-7-8.5V6z"/>',
-    drop: '<path d="M12 3.5s6 6.4 6 10.2A6 6 0 0 1 6 13.7C6 9.9 12 3.5 12 3.5z"/>'
+    drop: '<path d="M12 3.5s6 6.4 6 10.2A6 6 0 0 1 6 13.7C6 9.9 12 3.5 12 3.5z"/>',
+    camera: '<path d="M3.5 8.5h3.2l1.6-2.2h7.4l1.6 2.2h3.2v10.5H3.5z"/><circle cx="12" cy="13.4" r="3.3"/>'
   };
 
   function icon(name, cls) {
@@ -452,7 +453,8 @@
     var tabs = [
       { path: '/appointments', label: 'مواعيدي', ic: 'calendar' },
       { path: '/lists', label: 'قوايمي', ic: 'list' },
-      { path: '/emergency', label: 'بطاقة الطوارئ', ic: 'card' }
+      { path: '/prescriptions', label: 'روشتاتي', ic: 'camera' },
+      { path: '/emergency', label: 'الطوارئ', ic: 'card' }
     ];
     return '<nav class="tabbar" aria-label="أقسام التطبيق">' + tabs.map(function (t) {
       return '<button type="button" class="tabbar__item" data-nav="' + t.path + '"' +
@@ -529,11 +531,39 @@
       '</button>';
   }
 
+  function soonBanner(appt) {
+    var diff = dateOf(appt).getTime() - Date.now();
+    if (diff < 0 || diff > 24 * 60 * 60 * 1000) return '';
+    var hours = Math.floor(diff / 3600000);
+    var mins = Math.round((diff % 3600000) / 60000);
+    var when;
+    if (diff < 60 * 60 * 1000) {
+      when = 'فاضل ' + Math.max(mins, 1) + ' دقيقة على موعدك';
+    } else if (hours < 2) {
+      when = 'فاضل ساعة على موعدك';
+    } else if (hours < 3) {
+      when = 'فاضل ساعتين على موعدك';
+    } else if (hours < 4) {
+      when = 'فاضل ' + hours + ' ساعات على موعدك';
+    } else {
+      when = 'موعدك النهارده' + (appt.time ? ' الساعة ' + clockLabel(appt.time) : '');
+    }
+
+    return '<div class="soon">' +
+      '<span class="soon__icon">' + icon('calendar') + '</span>' +
+      '<span class="soon__body">' +
+        '<span class="soon__title">' + esc(when) + '</span>' +
+        '<span class="soon__sub">' + esc(appt.type) + (appt.place ? ' — ' + esc(appt.place) : '') + '</span>' +
+      '</span></div>';
+  }
+
   function viewAppointments() {
     var split = splitAppointments();
     var upcoming = split.upcoming;
     var past = split.past;
     var body = '';
+
+    if (upcoming.length) body += soonBanner(upcoming[0]);
 
     if (upcoming.length) {
       body += nextCard(upcoming[0]);
@@ -625,9 +655,15 @@
           '<div class="form__actions">' +
             '<button type="submit" class="btn btn--primary btn--block">' +
               (isEdit ? 'احفظي التعديل' : 'احفظي الموعد') + '</button>' +
+            (isEdit ? '<button type="button" class="btn btn--soft btn--block" data-action="add-calendar" ' +
+              'data-id="' + esc(appt.id) + '">' + icon('calendar') + 'ضيفيه للتقويم</button>' : '') +
+            (isEdit ? '<a class="btn btn--ghost btn--block" target="_blank" rel="noopener" href="' +
+              esc(googleCalendarURL(appt)) + '">' + icon('note') + 'جوجل كالندر</a>' : '') +
             (isEdit ? '<button type="button" class="btn btn--danger btn--block" data-action="delete-appt" ' +
               'data-id="' + esc(appt.id) + '">احذفي الموعد</button>' : '') +
           '</div>' +
+          (isEdit ? '<p class="settings-note">التنبيه بيجي من تقويم موبايلك نفسه، مش من التطبيق — ' +
+            'كده بيوصلك حتى لو التطبيق مقفول.</p>' : '') +
         '</form>' +
       '</div>';
 
@@ -829,27 +865,48 @@
       '<div class="screen screen--inner">' +
         topbar({ title: 'الإعدادات' }) +
         '<main class="page">' +
-          '<h2 class="section-title">نسخة احتياطية</h2>' +
+          '<h2 class="section-title">نسخة تقرّيها أو تطبعيها</h2>' +
+          '<div class="settings-group">' +
+            '<button type="button" class="settings-row" data-action="print-doc">' +
+              '<span class="settings-row__icon">' + icon('note') + '</span>' +
+              '<span class="settings-row__body">' +
+                '<span class="settings-row__title">نسخة للقراءة (PDF)</span>' +
+                '<span class="settings-row__sub">ورقة مرتبة فيها كل حاجة — للطباعة أو الحفظ</span>' +
+              '</span>' +
+              '<span class="settings-row__chev">' + icon('chev') + '</span>' +
+            '</button>' +
+          '</div>' +
+
+          '<h2 class="section-title">نسخة احتياطية للاسترجاع</h2>' +
           '<div class="settings-group">' +
             '<button type="button" class="settings-row" data-action="export">' +
               '<span class="settings-row__icon">' + icon('download') + '</span>' +
               '<span class="settings-row__body">' +
-                '<span class="settings-row__title">نزّلي نسخة</span>' +
-                '<span class="settings-row__sub">ملف فيه مواعيدك وقوايمك وبطاقتك</span>' +
+                '<span class="settings-row__title">نزّلي نسخة احتياطية</span>' +
+                '<span class="settings-row__sub">ملف JSON للاسترجاع، فيه صورك كمان</span>' +
+              '</span>' +
+              '<span class="settings-row__chev">' + icon('chev') + '</span>' +
+            '</button>' +
+            '<button type="button" class="settings-row" data-action="share-backup">' +
+              '<span class="settings-row__icon">' + icon('upload') + '</span>' +
+              '<span class="settings-row__body">' +
+                '<span class="settings-row__title">شاركي النسخة الاحتياطية</span>' +
+                '<span class="settings-row__sub">تبعتيها واتساب أو درايف بضغطة</span>' +
               '</span>' +
               '<span class="settings-row__chev">' + icon('chev') + '</span>' +
             '</button>' +
             '<button type="button" class="settings-row" data-action="import">' +
               '<span class="settings-row__icon">' + icon('upload') + '</span>' +
               '<span class="settings-row__body">' +
-                '<span class="settings-row__title">استرجاع من نسخة</span>' +
-                '<span class="settings-row__sub">لو غيّرتي الموبايل أو مسحتي البيانات</span>' +
+                '<span class="settings-row__title">استيراد من نسخة</span>' +
+                '<span class="settings-row__sub">يقرا ملف JSON ويرجّع بياناتك وصورك</span>' +
               '</span>' +
               '<span class="settings-row__chev">' + icon('chev') + '</span>' +
             '</button>' +
           '</div>' +
-          '<p class="settings-note">النسخة بتنزل على موبايلك كملف، ومش بتتبعت لأي مكان. ' +
-            'الاسترجاع بيستبدل اللي على الموبايل باللي في الملف.</p>' +
+          '<p class="settings-note">ملف الـJSON للاسترجاع بس، مش للقراءة. ' +
+            'اللي بتقرّيه أو تطبعيه هو «نسخة للقراءة» اللي فوق. ' +
+            'الملفات بتنزل على موبايلك، ومش بتتبعت لأي مكان.</p>' +
 
           '<h2 class="section-title">على راحتك</h2>' +
           '<div class="settings-group">' +
@@ -909,6 +966,12 @@
       else view = viewAppointments();
     } else if (r.name === 'lists') {
       view = r.a ? viewListDetail(r.a) : viewLists();
+    } else if (r.name === 'prescriptions') {
+      if (r.a === 'new') view = viewPhotoNew();
+      else if (r.a === 'view') view = viewPhotoView(r.b);
+      else view = viewPrescriptions();
+    } else if (r.name === 'print') {
+      view = viewPrint();
     } else if (r.name === 'emergency') {
       view = r.a === 'edit' ? viewEmergencyEdit() : viewEmergency();
     } else if (r.name === 'settings') {
@@ -926,12 +989,19 @@
     document.title = 'شهر بشهر — ' + view.title;
     window.scrollTo(0, 0);
     lastRenderDay = todayISO();
+
+    if (r.name === 'print' && autoPrintPending) {
+      autoPrintPending = false;
+      printNow();
+    }
   }
 
   function fallbackFor(path) {
     var r = parsePath(path);
     if (r.name === 'lists') return '/lists';
     if (r.name === 'emergency') return '/emergency';
+    if (r.name === 'prescriptions') return '/prescriptions';
+    if (r.name === 'print') return HOME;
     if (r.name === 'appointments') return '/appointments';
     if (r.name === 'settings') return HOME;
     return HOME;
@@ -1059,24 +1129,75 @@
     replaceTo('/emergency');
   }
 
-  function exportBackup() {
-    var payload = {
+  async function buildBackupPayload() {
+    var photoRows = [];
+    for (var i = 0; i < photos.length; i++) {
+      var photo = photos[i];
+      try {
+        photoRows.push({
+          id: photo.id,
+          type: photo.type,
+          date: photo.date,
+          note: photo.note,
+          createdAt: photo.createdAt,
+          dataUrl: await blobToDataURL(photo.blob)
+        });
+      } catch (err) { /* صورة مش مقروءة، نكمّل */ }
+    }
+
+    return {
       app: 'شهر بشهر',
       kind: 'shahr-b-shahr-backup',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      data: state
+      data: state,
+      photos: photoRows
     };
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = 'shahr-b-shahr-' + todayISO() + '.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  async function exportBackup() {
+    var payload = await buildBackupPayload();
+    var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    downloadBlob(blob, 'shahr-b-shahr-' + todayISO() + '.json');
     toast('النسخة نزلت على موبايلك');
+  }
+
+  async function shareBackup() {
+    var payload = await buildBackupPayload();
+    var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    var name = 'shahr-b-shahr-' + todayISO() + '.json';
+    var file;
+    try {
+      file = new File([blob], name, { type: 'application/json' });
+    } catch (err) { file = null; }
+
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'نسخة احتياطية — شهر بشهر' });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    downloadBlob(blob, name);
+    toast('الملف نزل على موبايلك — ابعته من هناك');
+  }
+
+  function shareApp() {
+    var url = location.origin + location.pathname;
+    if (navigator.share) {
+      navigator.share({ title: 'شهر بشهر', text: 'ورقك ومواعيدك في مكان واحد', url: url })
+        .catch(function () {});
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        toast('اللينك اتنسخ');
+      }).catch(function () { toast(url); });
+      return;
+    }
+    toast(url);
   }
 
   function startImport() {
@@ -1094,7 +1215,25 @@
     input.click();
   }
 
-  function applyImport(text) {
+  async function restorePhotos(rows) {
+    await dbClear();
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row || !row.dataUrl) continue;
+      try {
+        await dbPut({
+          id: String(row.id || uid()),
+          type: PHOTO_TYPES.indexOf(row.type) >= 0 ? row.type : 'روشتة',
+          date: String(row.date || todayISO()),
+          note: String(row.note || ''),
+          createdAt: Number(row.createdAt) || Date.now(),
+          blob: dataURLToBlob(row.dataUrl)
+        });
+      } catch (err) { /* سيب الباقي يكمّل */ }
+    }
+  }
+
+  async function applyImport(text) {
     var parsed = null;
     try { parsed = JSON.parse(text); } catch (err) { toast('الملف مش مقروء'); return; }
 
@@ -1104,20 +1243,511 @@
       return;
     }
 
-    confirmSheet({
+    var hasPhotos = !!(parsed && Array.isArray(parsed.photos));
+    var photoRows = hasPhotos ? parsed.photos : [];
+
+    var ok = await confirmSheet({
       title: 'نرجّع النسخة دي؟',
       text: 'هيتم استبدال اللي على الموبايل باللي في الملف. اللي عندك دلوقتي هيتغيّر.',
       confirm: 'أيوه، رجّعيها',
       cancel: 'لا، سيبها'
-    }).then(function (ok) {
-      if (!ok) return;
-      state = normalize(raw);
-      state.welcomeSeen = true;
-      state.paused = false;
-      save();
-      toast('رجعت البيانات');
-      replaceTo(HOME);
     });
+    if (!ok) return;
+
+    state = normalize(raw);
+    state.welcomeSeen = true;
+    state.paused = false;
+    save();
+
+    if (hasPhotos) {
+      try { await restorePhotos(photoRows); } catch (err) { /* الصور مش كلها، البيانات رجعت */ }
+    }
+    await loadPhotos();
+
+    toast('رجعت البيانات');
+    replaceTo(HOME);
+  }
+
+  /* ---------------- روشتاتي: صور على الجهاز (IndexedDB) ---------------- */
+  var DB_NAME = 'shahr-b-shahr';
+  var DB_STORE = 'photos';
+  var dbPromise = null;
+  var photos = [];
+  var photoUrls = {};
+  var pendingPhoto = null;
+  var autoPrintPending = false;
+
+  function openDB() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve, reject) {
+      if (!('indexedDB' in window)) { reject(new Error('no-idb')); return; }
+      var req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+    return dbPromise;
+  }
+
+  function dbAll() {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAll();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+
+  function dbPut(record) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(record);
+        tx.oncomplete = function () { resolve(record); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  function dbDelete(id) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(id);
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  function dbClear() {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).clear();
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  function sortPhotos() {
+    photos.sort(function (a, b) {
+      var byDate = String(b.date || '').localeCompare(String(a.date || ''));
+      if (byDate !== 0) return byDate;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  }
+
+  function loadPhotos() {
+    return dbAll().then(function (rows) {
+      photos = rows || [];
+      sortPhotos();
+      Object.keys(photoUrls).forEach(function (id) { URL.revokeObjectURL(photoUrls[id]); });
+      photoUrls = {};
+      photos.forEach(function (p) {
+        if (p.blob) photoUrls[p.id] = URL.createObjectURL(p.blob);
+      });
+    }).catch(function () {
+      photos = [];
+      photoUrls = {};
+    });
+  }
+
+  function findPhoto(id) {
+    return photos.filter(function (p) { return p.id === id; })[0] || null;
+  }
+
+  function fileToBlob(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600;
+        var w = img.naturalWidth || 0;
+        var h = img.naturalHeight || 0;
+        var scale = Math.min(1, max / Math.max(w, h));
+        if (!w || !h) { URL.revokeObjectURL(url); resolve(file); return; }
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(function (blob) { resolve(blob || file); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  function blobToDataURL(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(reader.error); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function dataURLToBlob(dataUrl) {
+    var parts = String(dataUrl).split(',');
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    var binary = atob(parts[1] || '');
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  var PHOTO_TYPES = ['روشتة', 'تحليل', 'تقرير'];
+
+  function shortDate(iso) {
+    if (!iso) return '';
+    var d = dateOf({ date: iso, time: '00:00' });
+    return fmtDayNum.format(d) + ' ' + fmtMonthShort.format(d);
+  }
+
+  /* ---------------- التقويم: ملف ics ولينك جوجل ---------------- */
+  function icsEscape(value) {
+    return String(value == null ? '' : value)
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\r?\n/g, '\\n');
+  }
+
+  function icsStamp(date) {
+    return date.getUTCFullYear() +
+      pad2(date.getUTCMonth() + 1) + pad2(date.getUTCDate()) + 'T' +
+      pad2(date.getUTCHours()) + pad2(date.getUTCMinutes()) + pad2(date.getUTCSeconds()) + 'Z';
+  }
+
+  function icsLocal(date) {
+    return date.getFullYear() + pad2(date.getMonth() + 1) + pad2(date.getDate()) + 'T' +
+      pad2(date.getHours()) + pad2(date.getMinutes()) + '00';
+  }
+
+  function icsDateOnly(date) {
+    return date.getFullYear() + pad2(date.getMonth() + 1) + pad2(date.getDate());
+  }
+
+  function buildICS(appt) {
+    var start = dateOf(appt);
+    var end = new Date(start.getTime() + 60 * 60 * 1000);
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Shahr B Shahr//Organizer//AR',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      'UID:' + appt.id + '@shahr-b-shahr',
+      'DTSTAMP:' + icsStamp(new Date()),
+      appt.time ? 'DTSTART:' + icsLocal(start) : 'DTSTART;VALUE=DATE:' + icsDateOnly(start),
+      appt.time ? 'DTEND:' + icsLocal(end) : 'DTEND;VALUE=DATE:' + icsDateOnly(new Date(start.getTime() + 86400000)),
+      'SUMMARY:' + icsEscape(appt.type + (appt.place ? ' — ' + appt.place : '')),
+      appt.place ? 'LOCATION:' + icsEscape(appt.place) : '',
+      appt.note ? 'DESCRIPTION:' + icsEscape(appt.note) : '',
+      'BEGIN:VALARM',
+      'TRIGGER:-PT2H',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:' + icsEscape('فاضل ساعتين على الموعد'),
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ];
+    return lines.filter(function (l) { return !!l; }).join('\r\n');
+  }
+
+  function downloadBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  function addToCalendar(appt) {
+    var ics = buildICS(appt);
+    downloadBlob(new Blob([ics], { type: 'text/calendar;charset=utf-8' }),
+      'shahr-b-shahr-' + appt.date + '.ics');
+    toast('الملف نزل — افتحيه واختاري «إضافة للتقويم»');
+  }
+
+  function googleCalendarURL(appt) {
+    var start = dateOf(appt);
+    var end = new Date(start.getTime() + 60 * 60 * 1000);
+    var dates = appt.time
+      ? icsStamp(start) + '/' + icsStamp(end)
+      : icsDateOnly(start) + '/' + icsDateOnly(new Date(start.getTime() + 86400000));
+    var text = appt.type + (appt.place ? ' — ' + appt.place : '');
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+      '&text=' + encodeURIComponent(text) +
+      '&dates=' + dates +
+      (appt.place ? '&location=' + encodeURIComponent(appt.place) : '') +
+      (appt.note ? '&details=' + encodeURIComponent(appt.note) : '');
+  }
+
+  /* ---------------- روشتاتي: الشاشات ---------------- */
+  function viewPrescriptions() {
+    var body = '';
+
+    if (photos.length) {
+      body += '<button type="button" class="btn btn--primary btn--block" data-nav="/prescriptions/new">' +
+        icon('camera') + 'ضيفي صورة</button>';
+      body += '<div class="photo-grid">' + photos.map(function (p) {
+        return '<button type="button" class="photo-card" data-nav="/prescriptions/view/' + esc(p.id) + '">' +
+          '<span class="photo-card__img" style="background-image:url(&quot;' + esc(photoUrls[p.id] || '') + '&quot;)"></span>' +
+          '<span class="photo-card__body">' +
+            '<span class="photo-card__type" data-type="' + esc(p.type) + '">' + esc(p.type) + '</span>' +
+            '<span class="photo-card__date">' + esc(shortDate(p.date)) + '</span>' +
+            (p.note ? '<span class="photo-card__note">' + esc(p.note) + '</span>' : '') +
+          '</span>' +
+          '</button>';
+      }).join('') + '</div>';
+    } else {
+      body += '<div class="empty">' +
+        '<span class="empty__icon">' + icon('camera') + '</span>' +
+        '<p class="empty__title">مفيش صور لسه</p>' +
+        '<p class="empty__text">صوّري الروشتة أو التحليل أو التقرير، وهتلاقيه هنا مرتب بالأحدث.</p>' +
+        '</div>' +
+        '<button type="button" class="btn btn--primary btn--block" data-nav="/prescriptions/new">' +
+        icon('camera') + 'ضيفي صورة</button>' +
+        '<p class="settings-note">الصور بتتخزن على موبايلك وبس. خدي نسخة احتياطية كل فترة عشان تفضل معاك.</p>';
+    }
+
+    return {
+      title: 'روشتاتي',
+      html: '<div class="screen has-tabs">' +
+        topbar({ title: 'روشتاتي', sub: photos.length ? photos.length + ' صورة على موبايلك' : 'صور الروشتات والتحاليل', gear: true, back: false }) +
+        '<main class="page">' + body + '</main>' +
+        tabbar('/prescriptions') + '</div>'
+    };
+  }
+
+  function viewPhotoNew() {
+    var types = PHOTO_TYPES.map(function (t) {
+      return '<label class="segmented__opt">' +
+        '<input type="radio" name="type" value="' + t + '"' + (t === 'روشتة' ? ' checked' : '') + '>' +
+        '<span>' + t + '</span></label>';
+    }).join('');
+
+    return {
+      title: 'صورة جديدة',
+      html:
+        '<div class="screen screen--inner">' +
+          topbar({ title: 'صورة جديدة' }) +
+          '<form class="form" id="photo-form" novalidate>' +
+            '<div class="field">' +
+              '<span class="field__label">الصورة</span>' +
+              '<label class="photo-pick" for="photo-input">' +
+                '<input id="photo-input" type="file" accept="image/*" capture="environment">' +
+                '<span class="photo-pick__hint" id="photo-hint">' + icon('camera') + 'صوري أو اختاري صورة من الموبايل</span>' +
+                '<img class="photo-pick__preview" id="photo-preview" alt="" hidden>' +
+              '</label>' +
+              '<p class="error-text" id="photo-error" role="alert">اختاري صورة الأول.</p>' +
+            '</div>' +
+            '<div class="field">' +
+              '<span class="field__label">النوع</span>' +
+              '<div class="segmented">' + types + '</div>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label class="field__label" for="p-date">التاريخ</label>' +
+              '<input class="input" id="p-date" name="date" type="date" value="' + esc(todayISO()) + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label class="field__label" for="p-note">ملاحظة</label>' +
+              '<input class="input" id="p-note" name="note" type="text" placeholder="زي: روشتة د. منى" autocomplete="off">' +
+            '</div>' +
+            '<div class="form__actions">' +
+              '<button type="submit" class="btn btn--primary btn--block">احفظي الصورة</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>'
+    };
+  }
+
+  function viewPhotoView(id) {
+    var photo = findPhoto(id);
+    if (!photo) { replaceTo('/prescriptions'); return null; }
+
+    return {
+      title: photo.type,
+      html:
+        '<div class="screen screen--inner">' +
+          topbar({ title: photo.type }) +
+          '<main class="page">' +
+            '<div class="photo-full"><img src="' + esc(photoUrls[photo.id] || '') + '" alt="' + esc(photo.type) + '"></div>' +
+            '<div class="photo-meta">' +
+              '<span class="photo-card__type" data-type="' + esc(photo.type) + '">' + esc(photo.type) + '</span>' +
+              '<span class="photo-meta__date">' + esc(longDate(photo.date)) + '</span>' +
+              (photo.note ? '<p class="photo-meta__note">' + esc(photo.note) + '</p>' : '') +
+            '</div>' +
+            '<div class="form__actions">' +
+              '<button type="button" class="btn btn--danger btn--block" data-action="delete-photo" ' +
+                'data-id="' + esc(photo.id) + '">احذفي الصورة</button>' +
+            '</div>' +
+          '</main>' +
+        '</div>'
+    };
+  }
+
+  /* ---------------- نسخة للقراءة (طباعة / PDF) ---------------- */
+  function viewPrint() {
+    var now = Date.now();
+    var all = state.appointments.slice().sort(byDateTime);
+    var upcoming = all.filter(function (a) { return dateOf(a).getTime() >= now; });
+    var past = all.filter(function (a) { return dateOf(a).getTime() < now; }).reverse();
+
+    function apptBlock(a) {
+      return '<div class="p-appt">' +
+        '<div class="p-appt__when">' + esc(longDate(a.date)) + (a.time ? ' · ' + esc(clockLabel(a.time)) : '') + '</div>' +
+        '<div class="p-appt__what">' + esc(a.type) + (a.place ? ' — ' + esc(a.place) : '') + '</div>' +
+        (a.note ? '<div class="p-appt__note">' + esc(a.note) + '</div>' : '') +
+        '</div>';
+    }
+
+    var apptsHtml = '';
+    if (upcoming.length) {
+      apptsHtml += '<h3 class="p-sub">المواعيد الجاية</h3>' + upcoming.map(apptBlock).join('');
+    }
+    if (past.length) {
+      apptsHtml += '<h3 class="p-sub">مواعيد فاتت</h3>' + past.map(apptBlock).join('');
+    }
+    if (!all.length) apptsHtml = '<p class="p-empty">مفيش مواعيد مسجلة.</p>';
+
+    var listsHtml = LIST_DEFS.map(function (def) {
+      var list = listById(def.id);
+      var s = listStats(list);
+      return '<section class="p-list">' +
+        '<h3 class="p-list__title">' + esc(def.title) +
+          '<span class="p-list__count">' + (s.total && s.left === 0 ? 'خلصت' : 'فاضل ' + s.left + ' من ' + s.total) + '</span>' +
+        '</h3>' +
+        '<ul class="p-items">' + list.items.map(function (item) {
+          return '<li class="' + (item.done ? 'is-done' : '') + '">' +
+            '<span class="p-box">' + (item.done ? '✓' : '') + '</span>' +
+            '<span>' + esc(item.text) + '</span></li>';
+        }).join('') + '</ul>' +
+        '</section>';
+    }).join('');
+
+    var e = state.emergency;
+    var emergencyHtml = '<div class="p-emergency">' +
+      '<div><span class="p-label">فصيلة الدم</span><span class="p-value">' + esc(e.bloodType || '—') + '</span></div>' +
+      '<div><span class="p-label">الدكتور</span><span class="p-value">' + esc(e.doctorName || '—') +
+        (e.doctorPhone ? ' · ' + esc(e.doctorPhone) : '') + '</span></div>' +
+      '<div><span class="p-label">المستشفى</span><span class="p-value">' + esc(e.hospitalName || '—') +
+        (e.hospitalPhone ? ' · ' + esc(e.hospitalPhone) : '') + '</span></div>' +
+      (e.hospitalAddress ? '<div><span class="p-label">العنوان</span><span class="p-value">' + esc(e.hospitalAddress) + '</span></div>' : '') +
+      '<div><span class="p-label">شخص للطوارئ</span><span class="p-value">' + esc(e.contactName || '—') +
+        (e.contactPhone ? ' · ' + esc(e.contactPhone) : '') + '</span></div>' +
+      '</div>';
+
+    var photosHtml = photos.length
+      ? '<div class="p-photos">' + photos.map(function (p) {
+          return '<figure class="p-photo">' +
+            '<img src="' + esc(photoUrls[p.id] || '') + '" alt="">' +
+            '<figcaption>' + esc(p.type) + ' · ' + esc(shortDate(p.date)) +
+              (p.note ? ' · ' + esc(p.note) : '') + '</figcaption>' +
+            '</figure>';
+        }).join('') + '</div>'
+      : '<p class="p-empty">مفيش صور.</p>';
+
+    return {
+      title: 'نسخة للقراءة',
+      html:
+        '<div class="screen screen--plain print-screen">' +
+          '<div class="print-bar no-print">' +
+            '<button type="button" class="icon-btn" data-back aria-label="رجوع">' + icon('back') + '</button>' +
+            '<div class="print-bar__actions">' +
+              '<button type="button" class="btn btn--primary btn--sm" data-action="print-now">' +
+                icon('download') + 'احفظي PDF</button>' +
+              '<button type="button" class="btn btn--soft btn--sm" data-action="share-page">' +
+                icon('upload') + 'مشاركة</button>' +
+            '</div>' +
+          '</div>' +
+          '<article class="print-sheet">' +
+            '<header class="p-head">' +
+              '<div class="p-brand">شهر بشهر</div>' +
+              '<div class="p-tag">ورقك ومواعيدك في مكان واحد</div>' +
+              '<div class="p-date">اتطبع في ' + esc(longDate(todayISO())) + '</div>' +
+            '</header>' +
+            '<h2 class="p-title">مواعيدي</h2>' + apptsHtml +
+            '<h2 class="p-title">قوايمي</h2>' + listsHtml +
+            '<h2 class="p-title">بطاقة الطوارئ</h2>' + emergencyHtml +
+            '<h2 class="p-title">روشتاتي</h2>' + photosHtml +
+            '<footer class="p-foot">شهر بشهر — منظّم ورق الحمل والولادة</footer>' +
+          '</article>' +
+        '</div>'
+    };
+  }
+
+  function printNow() {
+    var images = Array.prototype.slice.call(document.querySelectorAll('.print-sheet img'));
+    var waits = images.map(function (img) {
+      if (img.complete) return Promise.resolve();
+      return new Promise(function (resolve) {
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+    });
+    Promise.all(waits).then(function () {
+      setTimeout(function () { window.print(); }, 120);
+    });
+  }
+
+  function onPhotoPicked(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    pendingPhoto = file;
+    var preview = document.getElementById('photo-preview');
+    var hint = document.getElementById('photo-hint');
+    if (preview) {
+      preview.src = URL.createObjectURL(file);
+      preview.hidden = false;
+    }
+    if (hint) hint.hidden = true;
+    var error = document.getElementById('photo-error');
+    if (error) error.removeAttribute('data-show');
+  }
+
+  async function savePhotoForm(form) {
+    var error = form.querySelector('#photo-error');
+    if (!pendingPhoto) {
+      if (error) error.setAttribute('data-show', '1');
+      return;
+    }
+    var data = new FormData(form);
+    var type = String(data.get('type') || 'روشتة');
+    var date = String(data.get('date') || todayISO());
+    var note = String(data.get('note') || '').trim();
+
+    var blob;
+    try {
+      blob = await fileToBlob(pendingPhoto);
+    } catch (err) {
+      blob = pendingPhoto;
+    }
+
+    try {
+      await dbPut({ id: uid(), type: type, date: date, note: note, createdAt: Date.now(), blob: blob });
+    } catch (err) {
+      toast('مش قادر أحفظ الصورة. جرّبي تفضي مساحة شوية.');
+      return;
+    }
+
+    pendingPhoto = null;
+    await loadPhotos();
+    toast('الصورة اتحفظت');
+    replaceTo('/prescriptions');
   }
 
   /* ---------------- الأحداث ---------------- */
@@ -1170,6 +1800,36 @@
       exportBackup();
     } else if (action === 'import') {
       startImport();
+    } else if (action === 'add-calendar') {
+      var calId = act.getAttribute('data-id');
+      var calAppt = findAppointment(calId);
+      if (calAppt) addToCalendar(calAppt);
+    } else if (action === 'share-backup') {
+      shareBackup();
+    } else if (action === 'share-page') {
+      shareApp();
+    } else if (action === 'print-doc') {
+      autoPrintPending = true;
+      go('/print');
+    } else if (action === 'print-now') {
+      printNow();
+    } else if (action === 'delete-photo') {
+      var photoId = act.getAttribute('data-id');
+      confirmSheet({
+        title: 'تحذفي الصورة دي؟',
+        text: 'هتختفي من روشتاتك.',
+        confirm: 'أيوه، احذفيها',
+        cancel: 'لا، سيبها',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        dbDelete(photoId).then(function () {
+          return loadPhotos();
+        }).then(function () {
+          toast('الصورة اتحذفت');
+          replaceTo('/prescriptions');
+        });
+      });
     } else if (action === 'pause') {
       state.paused = true;
       save();
@@ -1187,6 +1847,14 @@
     if (form.id === 'appt-form') { e.preventDefault(); saveAppointment(form); }
     else if (form.id === 'item-form') { e.preventDefault(); addItem(form); }
     else if (form.id === 'emergency-form') { e.preventDefault(); saveEmergency(form); }
+    else if (form.id === 'photo-form') { e.preventDefault(); savePhotoForm(form); }
+  });
+
+  document.addEventListener('change', function (e) {
+    var target = e.target;
+    if (target instanceof HTMLInputElement && target.id === 'photo-input') {
+      onPhotoPicked(target);
+    }
   });
 
   document.addEventListener('visibilitychange', function () {
@@ -1205,8 +1873,8 @@
     if (!state.welcomeSeen) initial = '/welcome';
     stack = [initial];
     history.replaceState({ i: 0, path: initial }, '', '#' + initial);
-    render();
     registerSW();
+    loadPhotos().then(function () { render(); });
   }
 
   init();
